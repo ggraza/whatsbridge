@@ -1,12 +1,14 @@
 # Copyright (c) 2026, G2Virtu.com and contributors
 # For license information, please see license.txt
 
+import json
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now
+from frappe.utils import add_days, now
 
-from whatsbridge.zender import deliver
+from whatsbridge.zender import ZenderClient, ZenderError, deliver, get_log_status
 
 
 class WhatsBridgeMessageLog(Document):
@@ -39,3 +41,73 @@ def retry(name):
 	log.save()
 
 	return log.status
+
+
+@frappe.whitelist()
+def refresh_status(name):
+	"""Ask Zender what became of a queued message."""
+	log = frappe.get_doc("WhatsBridge Message Log", name)
+	log.check_permission("write")
+
+	if log.status != "Queued":
+		return log.status
+
+	try:
+		return update_status(ZenderClient.from_settings(), log.name, log.response)
+	except ZenderError as e:
+		frappe.throw(frappe.utils.escape_html(str(e)), title=_("WhatsBridge"))
+
+
+def update_queued_messages():
+	"""Scheduled: bring recently queued logs up to date with Zender."""
+	logs = frappe.get_all(
+		"WhatsBridge Message Log",
+		filters={"status": "Queued", "sent_on": (">", add_days(now(), -1))},
+		fields=["name", "response"],
+		order_by="sent_on desc",
+		limit=100,
+	)
+	if not logs:
+		return
+
+	try:
+		client = ZenderClient.from_settings()
+	except ZenderError:
+		return
+
+	for log in logs:
+		if not get_message_id(log.response):
+			continue
+		try:
+			update_status(client, log.name, log.response)
+		except ZenderError as e:
+			# Carry on past a log whose message is unknown. Anything else, such as a
+			# key without wa.read, would fail the same way for all of them.
+			if e.status_code != 404:
+				return
+
+
+def update_status(client, name, response):
+	message_id = get_message_id(response)
+	if not message_id:
+		raise ZenderError(_("This log has no Zender message ID."))
+
+	message = client.get_message(message_id)
+	status = get_log_status(message)
+
+	if status != "Queued":
+		frappe.db.set_value(
+			"WhatsBridge Message Log",
+			name,
+			{"status": status, "response": json.dumps(message, indent=2)},
+		)
+
+	return status
+
+
+def get_message_id(response):
+	"""Zender's message ID, from the response stored when it was accepted."""
+	try:
+		return int(json.loads(response)["id"])
+	except (KeyError, TypeError, ValueError):
+		return None

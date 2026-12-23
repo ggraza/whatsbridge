@@ -173,7 +173,7 @@ frappe.ui.form.on('WhatsBridge Settings', {
                         <li>{{__("Add an account and scan the QR code using your WhatsApp mobile application.")}}</li>
                         <li>{{__("Wait until the account status changes to Connected.")}}</li>
                         <li>{{__("Open the API keys page.")}}</li>
-                        <li>{{__("Create a key with the permissions wa.accounts.view, wa.groups.view and wa.send.")}}</li>
+                        <li>{{__("Create a key with the permissions wa.accounts.view, wa.groups.view, wa.send and wa.read.")}}</li>
                         <li>{{__("Copy the generated API Key and paste it into the 'Token' field in WhatsBridge Settings.")}}</li>
                         <li>{{__("Once connected, you can send WhatsApp messages from ERP free of cost.")}}</li>
                     </ol>
@@ -194,6 +194,39 @@ frappe.ui.form.on('WhatsBridge Settings', {
                         <li>{{__("Configure recipients and write the message using Jinja variables (doc.*).")}}</li>
                         <li>{{__("When the event is triggered, WhatsBridge automatically sends the WhatsApp message.")}}</li>
                     </ol>
+                </td>
+            </tr>
+
+            <!-- GROUPS -->
+            <tr>
+                <td>
+                    <h4><i class="fa fa-users"></i> {{__('Sending to WhatsApp Groups')}}</h4>
+                    <p>{{__("Do this once for every group, otherwise its messages are refused.")}}</p>
+                    <ol>
+                        <li>{{__("Make sure the connected WhatsApp number is a member of the group and is allowed to post in it.")}}</li>
+                        <li>{{__("In chatbot.khilony.com, open the page of your WhatsApp account.")}}</li>
+                        <li>{{__("Under Inbox, turn on 'Show Group Chats in the Inbox' and click 'Save Settings'.")}}</li>
+                        <li>{{__("Click 'Choose Groups' and switch on each group that should receive messages.")}}</li>
+                        <li>{{__("After that, send any message (e.g. ok) in the group from the WhatsApp app on a phone. Messages sent before the group was switched on do not count.")}}</li>
+                        <li>{{__("In WhatsBridge Settings, click Actions > WhatsApp Groups. 'In Inbox' must show Yes. Click 'Select' to fill in 'To Group'.")}}</li>
+                        <li>{{__("Click Actions > Send Test Message To Group.")}}</li>
+                        <li>{{__("To send Notifications to a group, use a recipient field that holds the group ID (e.g. 120363000000000000@g.us).")}}</li>
+                    </ol>
+                    <p>{{__("If you see 'The chosen account must belong to this group and the workspace must have its group conversation', repeat steps 1 to 5 for that group.")}}</p>
+                    <p><b>{{__("Warning")}}:</b> {{__("WhatsApp can ban numbers that post automated messages to groups. Use only groups you run, and keep the number of messages low.")}}</p>
+                </td>
+            </tr>
+
+            <!-- MESSAGE LOG -->
+            <tr>
+                <td>
+                    <h4><i class="fa fa-list"></i> {{__('Message Log')}}</h4>
+                    <ul>
+                        <li><b>{{__("Queued")}}</b> - {{__("The server accepted the message and has not sent it yet. The status updates every 5 minutes for one day, or click 'Refresh Status'.")}}</li>
+                        <li><b>{{__("Sent")}}</b> - {{__("WhatsApp has the message.")}}</li>
+                        <li><b>{{__("Failed")}}</b> - {{__("The Response field gives the reason. Click 'Retry' to send it again.")}}</li>
+                        <li>{{__("Status updates need the wa.read permission on the API key.")}}</li>
+                    </ul>
                 </td>
             </tr>
 

@@ -142,6 +142,14 @@ else:
 # Scheduled Tasks
 # ---------------
 
+scheduler_events = {
+	"cron": {
+		"*/5 * * * *": [
+			"whatsbridge.g2_whats_bridge.doctype.whatsbridge_message_log.whatsbridge_message_log.update_queued_messages"
+		]
+	}
+}
+
 # scheduler_events = {
 # 	"all": [
 # 		"whatsbridge.tasks.all"

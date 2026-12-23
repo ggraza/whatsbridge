@@ -8,7 +8,13 @@ frappe.ui.form.on('WhatsBridge Message Log', {
         // }
     },
     refresh(frm) {
-        if (frm.is_new() || frm.doc.status !== "Failed") return;
+        if (frm.is_new()) return;
+
+        if (frm.doc.status === "Queued") {
+            frm.add_custom_button(__("Refresh Status"), () => refresh_status(frm));
+        }
+
+        if (frm.doc.status !== "Failed") return;
 
         frm.add_custom_button(__("Retry"), () => {
             frappe.confirm(
@@ -18,6 +24,23 @@ frappe.ui.form.on('WhatsBridge Message Log', {
         });
     }
 });
+
+function refresh_status(frm) {
+    frappe.call({
+        method: "whatsbridge.g2_whats_bridge.doctype.whatsbridge_message_log.whatsbridge_message_log.refresh_status",
+        args: { name: frm.doc.name },
+        freeze: true,
+        callback(r) {
+            if (!r.message) return;
+
+            frappe.show_alert({
+                message: __("Status: {0}", [__(r.message)]),
+                indicator: { Sent: "green", Failed: "red" }[r.message] || "orange"
+            });
+            frm.reload_doc();
+        }
+    });
+}
 
 function retry_message(frm) {
     frappe.call({

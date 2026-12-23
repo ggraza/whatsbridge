@@ -18,6 +18,7 @@ TIMEOUT = 60
 # Zender message status -> WhatsBridge Message Log status.
 # The API answers 202 as soon as a message is queued, before it is delivered.
 LOG_STATUS = {
+    "pending": "Queued",
     "queued": "Queued",
     "scheduled": "Queued",
     "sent": "Sent",
@@ -29,9 +30,10 @@ LOG_STATUS = {
 class ZenderError(Exception):
     """A request Zender refused, or that could not be made at all."""
 
-    def __init__(self, message, response_text=""):
+    def __init__(self, message, response_text="", status_code=None):
         super().__init__(message)
         self.response_text = response_text
+        self.status_code = status_code
 
 
 class ZenderClient:
@@ -98,6 +100,10 @@ class ZenderClient:
             get_target(recipient, self.default_country_code), message_type, content
         )
 
+    def get_message(self, message_id):
+        """Return a sent message with its current status. Needs wa.read."""
+        return self._request("GET", f"/messages/{int(message_id)}")["data"]
+
     def send_status(self, message_type, **content):
         """Post to the Status of the selected account."""
         return self._send({"status": True}, message_type, content)
@@ -143,7 +149,7 @@ class ZenderClient:
             result = None
 
         if not response.ok:
-            raise ZenderError(get_error_message(response.status_code, result), response.text)
+            raise ZenderError(get_error_message(response.status_code, result), response.text, response.status_code)
 
         if not isinstance(result, dict):
             raise ZenderError(

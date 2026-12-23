@@ -8,7 +8,11 @@ import frappe
 import requests
 from frappe.tests.utils import FrappeTestCase
 
-from whatsbridge.g2_whats_bridge.doctype.whatsbridge_message_log.whatsbridge_message_log import retry
+from whatsbridge.g2_whats_bridge.doctype.whatsbridge_message_log.whatsbridge_message_log import (
+	refresh_status,
+	retry,
+	update_queued_messages,
+)
 
 
 def make_response(status_code, body):
@@ -85,3 +89,38 @@ class TestWhatsBridgeMessageLog(FrappeTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 		self.assertRaises(frappe.PermissionError, retry, log.name)
 		self.request.assert_not_called()
+
+	def make_queued_log(self, **values):
+		return self.make_log(status="Queued", sent_on=frappe.utils.now(), response='{"id": 18}', **values)
+
+	def test_refresh_status(self):
+		log = self.make_queued_log()
+		self.request.return_value = make_response(200, {"data": {"id": 18, "status": "pending"}})
+		self.assertEqual(refresh_status(log.name), "Queued")
+
+		self.request.return_value = make_response(200, {"data": {"id": 18, "status": "delivered"}})
+		self.assertEqual(refresh_status(log.name), "Sent")
+		self.assertEqual(self.request.call_args.args, ("GET", "https://zender.test/api/v1/messages/18"))
+		log.reload()
+		self.assertEqual(log.status, "Sent")
+
+	def test_scheduled_update(self):
+		old = self.make_queued_log()
+		old.db_set("sent_on", frappe.utils.add_days(frappe.utils.now(), -2))
+		without_id = self.make_queued_log()
+		without_id.db_set("response", "")
+		log = self.make_queued_log()
+
+		self.request.return_value = make_response(200, {"data": {"id": 18, "status": "failed"}})
+		update_queued_messages()
+
+		for doc, status in ((old, "Queued"), (without_id, "Queued"), (log, "Failed")):
+			doc.reload()
+			self.assertEqual(doc.status, status)
+
+	def test_scheduled_update_stops_without_permission(self):
+		self.make_queued_log()
+		self.make_queued_log()
+		self.request.return_value = make_response(403, {"error": {"message": "Missing ability."}})
+		update_queued_messages()
+		self.assertEqual(self.request.call_count, 1)

@@ -52,7 +52,7 @@ After updating the app and running `bench --site [your.site.name] migrate`:
 
 Also note:
 
-- The message log shows **Queued** once Zender accepts a message. It is not updated on delivery.
+- The message log shows **Queued** once Zender accepts a message, then changes to **Sent** or **Failed** within about 5 minutes. **Refresh Status** checks at once. Both need `wa.read` on the API key.
 - PDF attachments are fetched by Zender, so the ERP site must be reachable over public HTTPS.
 - A recipient field can also hold a group (`...@g.us`) or channel (`...@newsletter`) ID.
 
@@ -95,6 +95,7 @@ Open **Developer > API Keys** and create a key with these permissions:
 - `wa.accounts.view` to list WhatsApp accounts
 - `wa.groups.view` to list WhatsApp groups
 - `wa.send` to send WhatsApp messages
+- `wa.read` to update the message log after sending
 
 Copy the generated API Key.
 
@@ -151,7 +152,7 @@ Zender only sends to a group when all of these are true:
 1. The Zender plan includes group chats.
 2. **Show Group Chats in the Inbox** is on for the WhatsApp account in Zender.
 3. The group is picked under **Choose Groups** there.
-4. Someone has posted in the group since, which creates its conversation in Zender.
+4. Someone has posted in the group from WhatsApp since, which creates its conversation in Zender.
 
 Otherwise the message fails with `The chosen account must belong to this group and the workspace must have its group conversation`.
 
