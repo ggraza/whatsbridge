@@ -16,6 +16,7 @@
   "from",
   "account_name",
   "to",
+  "togroup",
   "url",
   "send_pdf",
   "help_tab",
@@ -72,6 +73,11 @@
    "label": "To"
   },
   {
+   "fieldname": "togroup",
+   "fieldtype": "Data",
+   "label": "To Group"
+  },
+  {
    "fieldname": "url",
    "fieldtype": "Data",
    "label": "Document url"
@@ -97,7 +103,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-23 15:40:00.000000",
+ "modified": "2026-12-23 16:20:00.000000",
  "modified_by": "Administrator",
  "module": "G2 Whats Bridge",
  "name": "WhatsBridge Settings",

@@ -144,7 +144,7 @@ Workflow:
 
 # Sending to WhatsApp Groups
 
-**Actions > WhatsApp Groups** in **WhatsBridge Settings** lists the groups of the selected account, so you can copy a group ID.
+**Actions > WhatsApp Groups** in **WhatsBridge Settings** lists the groups of the selected account, so you can copy a group ID or select it into **To Group**. **Actions > Send Test Message To Group** then sends a test to it.
 
 Zender only sends to a group when all of these are true:
 
@@ -154,6 +154,12 @@ Zender only sends to a group when all of these are true:
 4. Someone has posted in the group since, which creates its conversation in Zender.
 
 Otherwise the message fails with `The chosen account must belong to this group and the workspace must have its group conversation`.
+
+---
+
+# Retrying Failed Messages
+
+Open a **WhatsBridge Message Log** with status **Failed** and click **Retry**. The same text or document is sent again from the account selected in **WhatsBridge Settings**, and the log is updated with the new result.
 
 ---
 

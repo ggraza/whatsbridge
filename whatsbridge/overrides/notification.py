@@ -2,10 +2,8 @@ import frappe
 from frappe import _
 #from frappe.email.doctype.notification.notification import Notification, get_context, json
 #from frappe.core.doctype.role.role import get_info_based_on_role, get_user_info
-import json
 from frappe.utils import now
 from frappe.utils import now_datetime
-from requests.utils import requote_uri
 
 # to send Whatsapp Message and document using zender
 from frappe.email.doctype.notification.notification import (
@@ -18,7 +16,7 @@ from frappe.core.doctype.role.role import (
 )
 from frappe.utils.jinja import validate_template
 
-from whatsbridge.zender import ZenderClient, ZenderError, get_log_status
+from whatsbridge.zender import deliver, to_https
 
 
 class WhatsBridgeNotificationMixin:
@@ -120,11 +118,7 @@ class WhatsBridgeNotificationMixin:
 
     def send_whatsapp_with_pdf(self, doc, context):
 
-        # Zender only fetches media over HTTPS, while get_url() can return
-        # http:// in background jobs when host_name is not configured.
-        document_url = requote_uri(self.create_pdf_file(doc))
-        if document_url.startswith("http://"):
-            document_url = "https://" + document_url[len("http://"):]
+        document_url = to_https(self.create_pdf_file(doc))
 
         self.send_to_recipients(doc, context, "document", document_url)
 
@@ -144,33 +138,7 @@ class WhatsBridgeNotificationMixin:
 
         for recipient in self.get_receiver_list(doc, context):
 
-            try:
-
-                client = ZenderClient.from_settings(settings)
-
-                if document_url:
-                    result = client.send(
-                        recipient,
-                        "media",
-                        media_url=document_url,
-                        body=message or None
-                    )
-                else:
-                    result = client.send(recipient, "text", body=message)
-
-                status = get_log_status(result)
-                response = json.dumps(result, indent=2)
-
-            except ZenderError as e:
-
-                status = "Failed"
-                response = f"{e}\n\n{e.response_text}".strip()
-
-            except Exception:
-
-                status = "Failed"
-                response = frappe.get_traceback()
-                frappe.log_error(response, "WhatsBridge Message Error")
+            status, response = deliver(settings, recipient, message, document_url)
 
             self.create_log(
                 recipient=recipient,

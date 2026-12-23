@@ -3,12 +3,14 @@
 
 """Client for the Zender 5 REST API (``/api/v1``)."""
 
+import json
 import re
 from uuid import uuid4
 
 import frappe
 import requests
 from frappe import _
+from requests.utils import requote_uri
 
 API_PREFIX = "/api/v1"
 TIMEOUT = 60
@@ -150,6 +152,38 @@ class ZenderClient:
             )
 
         return result
+
+
+def deliver(settings, recipient, message, document_url=None):
+    """Send a text, or a document with a caption, and return the status and
+    response to store in WhatsBridge Message Log. Never raises."""
+    try:
+        client = ZenderClient.from_settings(settings)
+
+        if document_url:
+            result = client.send(
+                recipient, "media", media_url=to_https(document_url), body=message or None
+            )
+        else:
+            result = client.send(recipient, "text", body=message)
+
+        return get_log_status(result), json.dumps(result, indent=2)
+
+    except ZenderError as e:
+        return "Failed", f"{e}\n\n{e.response_text}".strip()
+
+    except Exception:
+        traceback = frappe.get_traceback()
+        frappe.log_error(traceback, "WhatsBridge Message Error")
+        return "Failed", traceback
+
+
+def to_https(url):
+    """Zender only fetches media over HTTPS, while get_url() can return
+    http:// in background jobs when host_name is not configured."""
+    if url.startswith("http://"):
+        url = "https://" + url[len("http://"):]
+    return requote_uri(url)
 
 
 def get_error_message(status_code, result):

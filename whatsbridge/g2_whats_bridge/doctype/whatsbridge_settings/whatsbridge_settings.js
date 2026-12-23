@@ -106,48 +106,35 @@ frappe.ui.form.on('WhatsBridge Settings', {
                 return;
             }
 
-            frappe.prompt(
-                [{
-                    fieldname: "message",
-                    label: "Message",
-                    fieldtype: "Small Text",
-                    reqd: 1,
-                    default: "Hello from WhatsBridge"
-                }],
-                function (values) {
+            send_test_message(frm, frm.doc.to);
 
-                    frappe.call({
-                        method: "whatsbridge.api.send_test_message",
-                        freeze: true,
-                        freeze_message: __("Sending WhatsApp Message..."),
-                        args: {
-                            account: frm.doc.account,
-                            recipient: frm.doc.to,
-                            message: values.message
-                        },
-                        callback: function (r) {
+        }, __("Actions"));
 
-                            let result = r.message || {};
+        frm.add_custom_button(__("Send Test Message To Group"), function () {
 
-                            if (result.ok) {
-                                frappe.show_alert({
-                                    message: __("Message accepted (status: {0})", [result.status]),
-                                    indicator: "green"
-                                });
-                            } else {
-                                frappe.msgprint({
-                                    title: __("Message Not Sent"),
-                                    message: frappe.utils.escape_html(result.error || __("Unknown error")),
-                                    indicator: "red"
-                                });
-                            }
-                        }
-                    });
+            if (!frm.doc.account) {
+                frappe.msgprint(__("Please select an Account first."));
+                return;
+            }
 
-                },
-                __("Send Test Message"),
-                __("Send")
-            );
+            let group = (frm.doc.togroup || "").trim();
+
+            if (!group) {
+                frappe.msgprint(__("Please enter the group ID in To Group field."));
+                return;
+            }
+
+            // Zender needs the full group ID, e.g. 120363000000000000@g.us
+            if (!group.includes("@")) {
+                group += "@g.us";
+            }
+
+            if (!group.endsWith("@g.us")) {
+                frappe.msgprint(__("The group ID must end with @g.us"));
+                return;
+            }
+
+            send_test_message(frm, group);
 
         }, __("Actions"));
         var help_content = `<table class="table table-bordered" style="background-color: var(--scrollbar-track-color);">
@@ -318,6 +305,52 @@ Regards,
     }
 });
 
+function send_test_message(frm, recipient) {
+
+    frappe.prompt(
+        [{
+            fieldname: "message",
+            label: "Message",
+            fieldtype: "Small Text",
+            reqd: 1,
+            default: "Hello from WhatsBridge"
+        }],
+        function (values) {
+
+            frappe.call({
+                method: "whatsbridge.api.send_test_message",
+                freeze: true,
+                freeze_message: __("Sending WhatsApp Message..."),
+                args: {
+                    account: frm.doc.account,
+                    recipient: recipient,
+                    message: values.message
+                },
+                callback: function (r) {
+
+                    let result = r.message || {};
+
+                    if (result.ok) {
+                        frappe.show_alert({
+                            message: __("Message accepted (status: {0})", [result.status]),
+                            indicator: "green"
+                        });
+                    } else {
+                        frappe.msgprint({
+                            title: __("Message Not Sent"),
+                            message: frappe.utils.escape_html(result.error || __("Unknown error")),
+                            indicator: "red"
+                        });
+                    }
+                }
+            });
+
+        },
+        __("Send Test Message"),
+        __("Send")
+    );
+}
+
 function show_whatsapp_groups(frm, groups) {
 
     if (!groups.length) {
@@ -326,9 +359,6 @@ function show_whatsapp_groups(frm, groups) {
     }
 
     const esc = value => frappe.utils.escape_html(String(value == null ? "" : value));
-
-    // Filled in by Select, when the site has added this field
-    const can_select = Boolean(frm.fields_dict.togroup);
 
     const rows = groups.map((group, index) => `
         <tr data-gid="${esc(group.group_jid)}">
@@ -339,7 +369,7 @@ function show_whatsapp_groups(frm, groups) {
             <td><code>${esc(group.group_jid)}</code></td>
             <td style="white-space:nowrap;">
                 <button class="btn btn-xs btn-default copy-gid">${__("Copy GID")}</button>
-                ${can_select ? `<button class="btn btn-xs btn-primary select-gid">${__("Select")}</button>` : ""}
+                <button class="btn btn-xs btn-primary select-gid">${__("Select")}</button>
             </td>
         </tr>`).join("");
 
