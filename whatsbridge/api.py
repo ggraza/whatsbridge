@@ -15,6 +15,20 @@ def get_whatsapp_accounts():
 
 
 @frappe.whitelist()
+def get_whatsapp_groups():
+    """Groups of the account saved in WhatsBridge Settings."""
+    frappe.only_for("System Manager")
+
+    try:
+        groups = ZenderClient.from_settings().get_groups()
+    except ZenderError as e:
+        frappe.throw(frappe.utils.escape_html(str(e)), title=frappe._("WhatsBridge"))
+
+    fields = ("group_jid", "subject", "participants_count", "inbox_enabled")
+    return [{field: group.get(field) for field in fields} for group in groups]
+
+
+@frappe.whitelist()
 def send_test_message(account, recipient, message):
     try:
         result = ZenderClient.from_settings(account=account).send(recipient, "text", body=message)

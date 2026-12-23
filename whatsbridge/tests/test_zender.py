@@ -81,7 +81,16 @@ class TestZenderClient(TestCase):
             make_response(200, {"data": [{"id": 2}], "meta": {"next_cursor": None}}),
         ]
         self.assertEqual([a["id"] for a in self.client.get_accounts()], [1, 2])
-        self.assertEqual(self.request.call_args.kwargs["params"], {"cursor": "abc"})
+        self.assertEqual(self.request.call_args.kwargs["params"], {"limit": 100, "cursor": "abc"})
+
+    def test_groups_of_selected_account(self):
+        self.request.return_value = make_response(
+            200, {"data": [{"group_jid": "1@g.us"}], "meta": {"next_cursor": None}}
+        )
+        self.assertEqual(self.client.get_groups(), [{"group_jid": "1@g.us"}])
+        self.assertEqual(
+            self.request.call_args.args, ("GET", "https://zender.test/api/v1/whatsapp/accounts/7/groups")
+        )
 
     def test_zender_3_account_is_refused(self):
         self.client.account = "1719850000abcdef"

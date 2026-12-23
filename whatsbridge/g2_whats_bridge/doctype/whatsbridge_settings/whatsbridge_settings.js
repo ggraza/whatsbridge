@@ -71,6 +71,29 @@ frappe.ui.form.on('WhatsBridge Settings', {
 
         }, __("Actions"));
 
+        frm.add_custom_button(__("WhatsApp Groups"), function () {
+
+            if (!frm.doc.account) {
+                frappe.msgprint(__("Please select an Account first."));
+                return;
+            }
+
+            if (frm.is_dirty()) {
+                frappe.msgprint(__("Please save the settings first."));
+                return;
+            }
+
+            frappe.call({
+                method: "whatsbridge.api.get_whatsapp_groups",
+                freeze: true,
+                freeze_message: __("Fetching Groups..."),
+                callback: function (r) {
+                    show_whatsapp_groups(frm, r.message || []);
+                }
+            });
+
+        }, __("Actions"));
+
         frm.add_custom_button(__("Send Test Message"), function () {
 
             if (!frm.doc.account) {
@@ -163,7 +186,7 @@ frappe.ui.form.on('WhatsBridge Settings', {
                         <li>{{__("Add an account and scan the QR code using your WhatsApp mobile application.")}}</li>
                         <li>{{__("Wait until the account status changes to Connected.")}}</li>
                         <li>{{__("Open the API keys page.")}}</li>
-                        <li>{{__("Create a key that is allowed to read WhatsApp accounts and send WhatsApp messages.")}}</li>
+                        <li>{{__("Create a key with the permissions wa.accounts.view, wa.groups.view and wa.send.")}}</li>
                         <li>{{__("Copy the generated API Key and paste it into the 'Token' field in WhatsBridge Settings.")}}</li>
                         <li>{{__("Once connected, you can send WhatsApp messages from ERP free of cost.")}}</li>
                     </ol>
@@ -294,6 +317,77 @@ Regards,
         });
     }
 });
+
+function show_whatsapp_groups(frm, groups) {
+
+    if (!groups.length) {
+        frappe.msgprint(__("No WhatsApp groups found. They appear once the account has synced them."));
+        return;
+    }
+
+    const esc = value => frappe.utils.escape_html(String(value == null ? "" : value));
+
+    // Filled in by Select, when the site has added this field
+    const can_select = Boolean(frm.fields_dict.togroup);
+
+    const rows = groups.map((group, index) => `
+        <tr data-gid="${esc(group.group_jid)}">
+            <td>${index + 1}</td>
+            <td><strong>${esc(group.subject || __("Unnamed Group"))}</strong></td>
+            <td>${esc(group.participants_count)}</td>
+            <td>${group.inbox_enabled ? __("Yes") : __("No")}</td>
+            <td><code>${esc(group.group_jid)}</code></td>
+            <td style="white-space:nowrap;">
+                <button class="btn btn-xs btn-default copy-gid">${__("Copy GID")}</button>
+                ${can_select ? `<button class="btn btn-xs btn-primary select-gid">${__("Select")}</button>` : ""}
+            </td>
+        </tr>`).join("");
+
+    const dialog = new frappe.ui.Dialog({
+        title: __("WhatsApp Groups"),
+        size: "large",
+        fields: [{ fieldname: "groups_html", fieldtype: "HTML" }]
+    });
+
+    const $wrapper = dialog.fields_dict.groups_html.$wrapper;
+
+    $wrapper.html(`
+        <p class="text-muted">${__("Zender only sends to a group that is shown in its inbox and has received a message since.")}</p>
+        <input type="text" class="form-control group-search" style="margin-bottom:10px;" placeholder="${__("Search groups...")}">
+        <div style="max-height:500px; overflow:auto;">
+            <table class="table table-bordered table-hover">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>${__("Group Name")}</th>
+                        <th>${__("Members")}</th>
+                        <th>${__("In Inbox")}</th>
+                        <th>${__("GID")}</th>
+                        <th>${__("Action")}</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+        </div>`);
+
+    $wrapper.on("click", ".copy-gid", function () {
+        frappe.utils.copy_to_clipboard($(this).closest("tr").attr("data-gid"));
+    });
+
+    $wrapper.on("click", ".select-gid", function () {
+        frm.set_value("togroup", $(this).closest("tr").attr("data-gid"));
+        dialog.hide();
+    });
+
+    $wrapper.on("input", ".group-search", function () {
+        const search = $(this).val().toLowerCase();
+        $wrapper.find("tbody tr").each(function () {
+            $(this).toggle($(this).text().toLowerCase().includes(search));
+        });
+    });
+
+    dialog.show();
+}
 
 function navigate_to_tab(direction) {
     // Find the currently active tab

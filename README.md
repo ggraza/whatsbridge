@@ -90,10 +90,11 @@ Connected
 
 ### Step 3 – Generate API Key
 
-Open the API keys page and create a key that is allowed to:
+Open **Developer > API Keys** and create a key with these permissions:
 
-- read WhatsApp accounts
-- send WhatsApp messages
+- `wa.accounts.view` to list WhatsApp accounts
+- `wa.groups.view` to list WhatsApp groups
+- `wa.send` to send WhatsApp messages
 
 Copy the generated API Key.
 
@@ -138,6 +139,21 @@ Workflow:
 3. Enter a custom message.
 4. Send the message through the WhatsBridge API.
 5. Display the success or error response.
+
+---
+
+# Sending to WhatsApp Groups
+
+**Actions > WhatsApp Groups** in **WhatsBridge Settings** lists the groups of the selected account, so you can copy a group ID.
+
+Zender only sends to a group when all of these are true:
+
+1. The Zender plan includes group chats.
+2. **Show Group Chats in the Inbox** is on for the WhatsApp account in Zender.
+3. The group is picked under **Choose Groups** there.
+4. Someone has posted in the group since, which creates its conversation in Zender.
+
+Otherwise the message fails with `The chosen account must belong to this group and the workspace must have its group conversation`.
 
 ---
 

@@ -56,19 +56,28 @@ class ZenderClient:
         )
 
     def get_accounts(self):
-        """Return every linked WhatsApp account, following cursor pagination."""
-        accounts = []
+        """Return every linked WhatsApp account."""
+        return self._get_all("/whatsapp/accounts")
+
+    def get_groups(self):
+        """Return every WhatsApp group known to the selected account."""
+        return self._get_all(f"/whatsapp/accounts/{parse_account_id(self.account)}/groups")
+
+    def _get_all(self, path):
+        """Return the records of every page, following cursor pagination."""
+        records = []
         cursor = None
 
         while True:
-            page = self._request(
-                "GET", "/whatsapp/accounts", params={"cursor": cursor} if cursor else None
-            )
-            accounts += page.get("data") or []
+            params = {"limit": 100}
+            if cursor:
+                params["cursor"] = cursor
+            page = self._request("GET", path, params=params)
+            records += page.get("data") or []
 
             next_cursor = (page.get("meta") or {}).get("next_cursor")
             if not next_cursor or next_cursor == cursor:
-                return accounts
+                return records
             cursor = next_cursor
 
     def get_account(self, account):
