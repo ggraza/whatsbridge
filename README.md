@@ -39,6 +39,25 @@ Supported events include:
 
 ---
 
+# Upgrading to Zender 5
+
+This version uses the Zender 5 API (`/api/v1`) and does not work with Zender 3.
+
+After updating the app and running `bench --site [your.site.name] migrate`:
+
+1. Create an API key in Zender 5 and paste it into **Token** in **WhatsBridge Settings**.
+2. Set **Default Country Code** if your phone numbers are saved without one.
+3. Click **Get WhatsApp Accounts** and select the account again. Zender 5 uses new account IDs.
+4. Click **Send Test Message**.
+
+Also note:
+
+- The message log shows **Queued** once Zender accepts a message. It is not updated on delivery.
+- PDF attachments are fetched by Zender, so the ERP site must be reachable over public HTTPS.
+- A recipient field can also hold a group (`...@g.us`) or channel (`...@newsletter`) ID.
+
+---
+
 # Manual Setup Flow
 
 1. Open **WhatsBridge Settings**.
@@ -61,13 +80,7 @@ Create an account or log in to your account.
 
 ### Step 2 – Connect WhatsApp
 
-Navigate to:
-
-```
-Host ? WhatsApp
-```
-
-Click **Add Account** and scan the QR code using your WhatsApp mobile application.
+Open the WhatsApp accounts page, add an account and scan the QR code using your WhatsApp mobile application.
 
 Wait until the account status becomes:
 
@@ -77,23 +90,10 @@ Connected
 
 ### Step 3 – Generate API Key
 
-Navigate to:
+Open the API keys page and create a key that is allowed to:
 
-```
-Tools ? API Keys
-```
-
-Click **Add Key**.
-
-Fill in:
-
-- Name
-- Permissions
-
-Required permissions:
-
-- `get_wa_accounts`
-- `submit`
+- read WhatsApp accounts
+- send WhatsApp messages
 
 Copy the generated API Key.
 
@@ -196,8 +196,9 @@ Regards,
 | **WhatsBridge Channel** | Enables WhatsApp sending from ERP Notifications |
 | **Account** | Selected WhatsApp account used for API requests |
 | **Account Name** | Connected WhatsApp phone number |
-| **Token** | API authentication token |
-| **Message URL** | WhatsBridge API endpoint |
+| **Token** | API key, sent as a Bearer token |
+| **URL** | Server address, e.g. `https://chatbot.khilony.com` |
+| **Default Country Code** | Added to numbers saved without a country code, e.g. `92` sends `03001234567` to `+923001234567` |
 
 ---
 

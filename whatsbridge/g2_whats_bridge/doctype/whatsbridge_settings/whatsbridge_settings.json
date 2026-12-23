@@ -9,6 +9,7 @@
  "field_order": [
   "message_url",
   "token",
+  "default_country_code",
   "account",
   "section_break_dbow0",
   "enabled",
@@ -30,6 +31,12 @@
    "fieldname": "token",
    "fieldtype": "Data",
    "label": "Token"
+  },
+  {
+   "description": "Added to numbers saved without a country code, e.g. 92 sends 03001234567 to +923001234567",
+   "fieldname": "default_country_code",
+   "fieldtype": "Data",
+   "label": "Default Country Code"
   },
   {
    "fieldname": "account",
@@ -90,7 +97,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-07-01 21:42:44.188870",
+ "modified": "2026-12-23 15:40:00.000000",
  "modified_by": "Administrator",
  "module": "G2 Whats Bridge",
  "name": "WhatsBridge Settings",

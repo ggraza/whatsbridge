@@ -34,13 +34,19 @@ frappe.ui.form.on('WhatsBridge Settings', {
                 freeze_message: __("Fetching Accounts..."),
                 callback: function (r) {
 
-                    let account_map = {};
-                    let options = [];
+                    let accounts = r.message || [];
 
-                    r.message.forEach(acc => {
-                        let label = `${acc.phone} (${acc.status})`;
-                        account_map[label] = acc.unique;
-                        options.push(label);
+                    if (!accounts.length) {
+                        frappe.msgprint(__("No WhatsApp accounts found. Please link one on the server first."));
+                        return;
+                    }
+
+                    let labels = {};
+                    let options = accounts.map(acc => {
+                        let name = acc.phone || acc.label || acc.display_name || `#${acc.id}`;
+                        let status = acc.is_enabled ? acc.status : __("disabled");
+                        labels[acc.id] = `${name} (${status})`;
+                        return { value: String(acc.id), label: labels[acc.id] };
                     });
 
                     frappe.prompt(
@@ -48,13 +54,13 @@ frappe.ui.form.on('WhatsBridge Settings', {
                             fieldname: "account",
                             fieldtype: "Select",
                             label: "Account",
-                            options: options.join("\n"),
+                            options: options,
                             reqd: 1
                         }],
                         function (values) {
 
-                            frm.set_value("account", account_map[values.account]);
-                            frm.set_value("account_name", values.account);
+                            frm.set_value("account", values.account);
+                            frm.set_value("account_name", labels[values.account]);
 
                             frm.save();
                         },
@@ -98,16 +104,18 @@ frappe.ui.form.on('WhatsBridge Settings', {
                         },
                         callback: function (r) {
 
-                            if (r.message && r.message.status == 200) {
+                            let result = r.message || {};
+
+                            if (result.ok) {
                                 frappe.show_alert({
-                                    message: __("Message Sent Successfully"),
+                                    message: __("Message accepted (status: {0})", [result.status]),
                                     indicator: "green"
                                 });
                             } else {
                                 frappe.msgprint({
-                                    title: __("Response"),
-                                    message: JSON.stringify(r.message, null, 2),
-                                    indicator: "orange"
+                                    title: __("Message Not Sent"),
+                                    message: frappe.utils.escape_html(result.error || __("Unknown error")),
+                                    indicator: "red"
                                 });
                             }
                         }
@@ -151,11 +159,11 @@ frappe.ui.form.on('WhatsBridge Settings', {
                     <h4><i class="fa fa-cloud"></i> {{__('Chatbot.Khilony.com Setup')}}</h4>
                     <ol>
                         <li>{{__("Create an account or log in to chatbot.khilony.com.")}}</li>
-                        <li>{{__("Navigate to Host ? WhatsApp.")}}</li>
-                        <li>{{__("Click 'Add Account' and scan the QR code using your WhatsApp mobile application.")}}</li>
+                        <li>{{__("Open the WhatsApp accounts page.")}}</li>
+                        <li>{{__("Add an account and scan the QR code using your WhatsApp mobile application.")}}</li>
                         <li>{{__("Wait until the account status changes to Connected.")}}</li>
-                        <li>{{__("Go to Tools ? API Keys.")}}</li>
-                        <li>{{__("Click 'Add Key', enter a name for the API key, and another Permissions like get_wa_accounts and submit.")}}</li>
+                        <li>{{__("Open the API keys page.")}}</li>
+                        <li>{{__("Create a key that is allowed to read WhatsApp accounts and send WhatsApp messages.")}}</li>
                         <li>{{__("Copy the generated API Key and paste it into the 'Token' field in WhatsBridge Settings.")}}</li>
                         <li>{{__("Once connected, you can send WhatsApp messages from ERP free of cost.")}}</li>
                     </ol>
@@ -247,8 +255,9 @@ Regards,
                     <ul>
                         <li><b>{{__("WhatsBridge Channel")}}</b> - {{__("Enables WhatsApp sending from Notification system.")}}</li>
                         <li><b>{{__("Account")}}</b> - {{__("Selected WhatsApp account used for API calls.")}}</li>
-                        <li><b>{{__("Token")}}</b> - {{__("Authentication token for WhatsApp API.")}}</li>
-                        <li><b>{{__("Message URL")}}</b> - {{__("API endpoint for sending messages.")}}</li>
+                        <li><b>{{__("Token")}}</b> - {{__("API key, sent as a Bearer token.")}}</li>
+                        <li><b>{{__("Default Country Code")}}</b> - {{__("Added to phone numbers saved without a country code.")}}</li>
+                        <li><b>{{__("Message URL")}}</b> - {{__("Server address, e.g. https://chatbot.khilony.com")}}</li>
                     </ul>
                 </td>
             </tr>
