@@ -39,6 +39,25 @@ Supported events include:
 
 ---
 
+# Upgrading to Zender 5
+
+This version uses the Zender 5 API (`/api/v1`) and does not work with Zender 3.
+
+After updating the app and running `bench --site [your.site.name] migrate`:
+
+1. Create an API key in Zender 5 and paste it into **Token** in **WhatsBridge Settings**.
+2. Set **Default Country Code** if your phone numbers are saved without one.
+3. Click **Get WhatsApp Accounts** and select the account again. Zender 5 uses new account IDs.
+4. Click **Send Test Message**.
+
+Also note:
+
+- The message log shows **Queued** once Zender accepts a message, then changes to **Sent** or **Failed** within about 5 minutes. **Refresh Status** checks at once. Both need `wa.read` on the API key.
+- PDF attachments are fetched by Zender, so the ERP site must be reachable over public HTTPS.
+- A recipient field can also hold a group (`...@g.us`) or channel (`...@newsletter`) ID.
+
+---
+
 # Manual Setup Flow
 
 1. Open **WhatsBridge Settings**.
@@ -61,13 +80,7 @@ Create an account or log in to your account.
 
 ### Step 2 – Connect WhatsApp
 
-Navigate to:
-
-```
-Host ? WhatsApp
-```
-
-Click **Add Account** and scan the QR code using your WhatsApp mobile application.
+Open the WhatsApp accounts page, add an account and scan the QR code using your WhatsApp mobile application.
 
 Wait until the account status becomes:
 
@@ -77,23 +90,12 @@ Connected
 
 ### Step 3 – Generate API Key
 
-Navigate to:
+Open **Developer > API Keys** and create a key with these permissions:
 
-```
-Tools ? API Keys
-```
-
-Click **Add Key**.
-
-Fill in:
-
-- Name
-- Permissions
-
-Required permissions:
-
-- `get_wa_accounts`
-- `submit`
+- `wa.accounts.view` to list WhatsApp accounts
+- `wa.groups.view` to list WhatsApp groups
+- `wa.send` to send WhatsApp messages
+- `wa.read` to update the message log after sending
 
 Copy the generated API Key.
 
@@ -138,6 +140,27 @@ Workflow:
 3. Enter a custom message.
 4. Send the message through the WhatsBridge API.
 5. Display the success or error response.
+
+---
+
+# Sending to WhatsApp Groups
+
+**Actions > WhatsApp Groups** in **WhatsBridge Settings** lists the groups of the selected account, so you can copy a group ID or select it into **To Group**. **Actions > Send Test Message To Group** then sends a test to it.
+
+Zender only sends to a group when all of these are true:
+
+1. The Zender plan includes group chats.
+2. **Show Group Chats in the Inbox** is on for the WhatsApp account in Zender.
+3. The group is picked under **Choose Groups** there.
+4. Someone has posted in the group from WhatsApp since, which creates its conversation in Zender.
+
+Otherwise the message fails with `The chosen account must belong to this group and the workspace must have its group conversation`.
+
+---
+
+# Retrying Failed Messages
+
+Open a **WhatsBridge Message Log** with status **Failed** and click **Retry**. The same text or document is sent again from the account selected in **WhatsBridge Settings**, and the log is updated with the new result.
 
 ---
 
@@ -196,8 +219,9 @@ Regards,
 | **WhatsBridge Channel** | Enables WhatsApp sending from ERP Notifications |
 | **Account** | Selected WhatsApp account used for API requests |
 | **Account Name** | Connected WhatsApp phone number |
-| **Token** | API authentication token |
-| **Message URL** | WhatsBridge API endpoint |
+| **Token** | API key, sent as a Bearer token |
+| **URL** | Server address, e.g. `https://chatbot.khilony.com` |
+| **Default Country Code** | Added to numbers saved without a country code, e.g. `92` sends `03001234567` to `+923001234567` |
 
 ---
 

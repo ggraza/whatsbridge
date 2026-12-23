@@ -34,13 +34,19 @@ frappe.ui.form.on('WhatsBridge Settings', {
                 freeze_message: __("Fetching Accounts..."),
                 callback: function (r) {
 
-                    let account_map = {};
-                    let options = [];
+                    let accounts = r.message || [];
 
-                    r.message.forEach(acc => {
-                        let label = `${acc.phone} (${acc.status})`;
-                        account_map[label] = acc.unique;
-                        options.push(label);
+                    if (!accounts.length) {
+                        frappe.msgprint(__("No WhatsApp accounts found. Please link one on the server first."));
+                        return;
+                    }
+
+                    let labels = {};
+                    let options = accounts.map(acc => {
+                        let name = acc.phone || acc.label || acc.display_name || `#${acc.id}`;
+                        let status = acc.is_enabled ? acc.status : __("disabled");
+                        labels[acc.id] = `${name} (${status})`;
+                        return { value: String(acc.id), label: labels[acc.id] };
                     });
 
                     frappe.prompt(
@@ -48,18 +54,41 @@ frappe.ui.form.on('WhatsBridge Settings', {
                             fieldname: "account",
                             fieldtype: "Select",
                             label: "Account",
-                            options: options.join("\n"),
+                            options: options,
                             reqd: 1
                         }],
                         function (values) {
 
-                            frm.set_value("account", account_map[values.account]);
-                            frm.set_value("account_name", values.account);
+                            frm.set_value("account", values.account);
+                            frm.set_value("account_name", labels[values.account]);
 
                             frm.save();
                         },
                         __("Select WhatsApp Account")
                     );
+                }
+            });
+
+        }, __("Actions"));
+
+        frm.add_custom_button(__("WhatsApp Groups"), function () {
+
+            if (!frm.doc.account) {
+                frappe.msgprint(__("Please select an Account first."));
+                return;
+            }
+
+            if (frm.is_dirty()) {
+                frappe.msgprint(__("Please save the settings first."));
+                return;
+            }
+
+            frappe.call({
+                method: "whatsbridge.api.get_whatsapp_groups",
+                freeze: true,
+                freeze_message: __("Fetching Groups..."),
+                callback: function (r) {
+                    show_whatsapp_groups(frm, r.message || []);
                 }
             });
 
@@ -77,46 +106,35 @@ frappe.ui.form.on('WhatsBridge Settings', {
                 return;
             }
 
-            frappe.prompt(
-                [{
-                    fieldname: "message",
-                    label: "Message",
-                    fieldtype: "Small Text",
-                    reqd: 1,
-                    default: "Hello from WhatsBridge"
-                }],
-                function (values) {
+            send_test_message(frm, frm.doc.to);
 
-                    frappe.call({
-                        method: "whatsbridge.api.send_test_message",
-                        freeze: true,
-                        freeze_message: __("Sending WhatsApp Message..."),
-                        args: {
-                            account: frm.doc.account,
-                            recipient: frm.doc.to,
-                            message: values.message
-                        },
-                        callback: function (r) {
+        }, __("Actions"));
 
-                            if (r.message && r.message.status == 200) {
-                                frappe.show_alert({
-                                    message: __("Message Sent Successfully"),
-                                    indicator: "green"
-                                });
-                            } else {
-                                frappe.msgprint({
-                                    title: __("Response"),
-                                    message: JSON.stringify(r.message, null, 2),
-                                    indicator: "orange"
-                                });
-                            }
-                        }
-                    });
+        frm.add_custom_button(__("Send Test Message To Group"), function () {
 
-                },
-                __("Send Test Message"),
-                __("Send")
-            );
+            if (!frm.doc.account) {
+                frappe.msgprint(__("Please select an Account first."));
+                return;
+            }
+
+            let group = (frm.doc.togroup || "").trim();
+
+            if (!group) {
+                frappe.msgprint(__("Please enter the group ID in To Group field."));
+                return;
+            }
+
+            // Zender needs the full group ID, e.g. 120363000000000000@g.us
+            if (!group.includes("@")) {
+                group += "@g.us";
+            }
+
+            if (!group.endsWith("@g.us")) {
+                frappe.msgprint(__("The group ID must end with @g.us"));
+                return;
+            }
+
+            send_test_message(frm, group);
 
         }, __("Actions"));
         var help_content = `<table class="table table-bordered" style="background-color: var(--scrollbar-track-color);">
@@ -151,11 +169,11 @@ frappe.ui.form.on('WhatsBridge Settings', {
                     <h4><i class="fa fa-cloud"></i> {{__('Chatbot.Khilony.com Setup')}}</h4>
                     <ol>
                         <li>{{__("Create an account or log in to chatbot.khilony.com.")}}</li>
-                        <li>{{__("Navigate to Host ? WhatsApp.")}}</li>
-                        <li>{{__("Click 'Add Account' and scan the QR code using your WhatsApp mobile application.")}}</li>
+                        <li>{{__("Open the WhatsApp accounts page.")}}</li>
+                        <li>{{__("Add an account and scan the QR code using your WhatsApp mobile application.")}}</li>
                         <li>{{__("Wait until the account status changes to Connected.")}}</li>
-                        <li>{{__("Go to Tools ? API Keys.")}}</li>
-                        <li>{{__("Click 'Add Key', enter a name for the API key, and another Permissions like get_wa_accounts and submit.")}}</li>
+                        <li>{{__("Open the API keys page.")}}</li>
+                        <li>{{__("Create a key with the permissions wa.accounts.view, wa.groups.view, wa.send and wa.read.")}}</li>
                         <li>{{__("Copy the generated API Key and paste it into the 'Token' field in WhatsBridge Settings.")}}</li>
                         <li>{{__("Once connected, you can send WhatsApp messages from ERP free of cost.")}}</li>
                     </ol>
@@ -176,6 +194,39 @@ frappe.ui.form.on('WhatsBridge Settings', {
                         <li>{{__("Configure recipients and write the message using Jinja variables (doc.*).")}}</li>
                         <li>{{__("When the event is triggered, WhatsBridge automatically sends the WhatsApp message.")}}</li>
                     </ol>
+                </td>
+            </tr>
+
+            <!-- GROUPS -->
+            <tr>
+                <td>
+                    <h4><i class="fa fa-users"></i> {{__('Sending to WhatsApp Groups')}}</h4>
+                    <p>{{__("Do this once for every group, otherwise its messages are refused.")}}</p>
+                    <ol>
+                        <li>{{__("Make sure the connected WhatsApp number is a member of the group and is allowed to post in it.")}}</li>
+                        <li>{{__("In chatbot.khilony.com, open the page of your WhatsApp account.")}}</li>
+                        <li>{{__("Under Inbox, turn on 'Show Group Chats in the Inbox' and click 'Save Settings'.")}}</li>
+                        <li>{{__("Click 'Choose Groups' and switch on each group that should receive messages.")}}</li>
+                        <li>{{__("After that, send any message (e.g. ok) in the group from the WhatsApp app on a phone. Messages sent before the group was switched on do not count.")}}</li>
+                        <li>{{__("In WhatsBridge Settings, click Actions > WhatsApp Groups. 'In Inbox' must show Yes. Click 'Select' to fill in 'To Group'.")}}</li>
+                        <li>{{__("Click Actions > Send Test Message To Group.")}}</li>
+                        <li>{{__("To send Notifications to a group, use a recipient field that holds the group ID (e.g. 120363000000000000@g.us).")}}</li>
+                    </ol>
+                    <p>{{__("If you see 'The chosen account must belong to this group and the workspace must have its group conversation', repeat steps 1 to 5 for that group.")}}</p>
+                    <p><b>{{__("Warning")}}:</b> {{__("WhatsApp can ban numbers that post automated messages to groups. Use only groups you run, and keep the number of messages low.")}}</p>
+                </td>
+            </tr>
+
+            <!-- MESSAGE LOG -->
+            <tr>
+                <td>
+                    <h4><i class="fa fa-list"></i> {{__('Message Log')}}</h4>
+                    <ul>
+                        <li><b>{{__("Queued")}}</b> - {{__("The server accepted the message and has not sent it yet. The status updates every 5 minutes for one day, or click 'Refresh Status'.")}}</li>
+                        <li><b>{{__("Sent")}}</b> - {{__("WhatsApp has the message.")}}</li>
+                        <li><b>{{__("Failed")}}</b> - {{__("The Response field gives the reason. Click 'Retry' to send it again.")}}</li>
+                        <li>{{__("Status updates need the wa.read permission on the API key.")}}</li>
+                    </ul>
                 </td>
             </tr>
 
@@ -247,8 +298,9 @@ Regards,
                     <ul>
                         <li><b>{{__("WhatsBridge Channel")}}</b> - {{__("Enables WhatsApp sending from Notification system.")}}</li>
                         <li><b>{{__("Account")}}</b> - {{__("Selected WhatsApp account used for API calls.")}}</li>
-                        <li><b>{{__("Token")}}</b> - {{__("Authentication token for WhatsApp API.")}}</li>
-                        <li><b>{{__("Message URL")}}</b> - {{__("API endpoint for sending messages.")}}</li>
+                        <li><b>{{__("Token")}}</b> - {{__("API key, sent as a Bearer token.")}}</li>
+                        <li><b>{{__("Default Country Code")}}</b> - {{__("Added to phone numbers saved without a country code.")}}</li>
+                        <li><b>{{__("Message URL")}}</b> - {{__("Server address, e.g. https://chatbot.khilony.com")}}</li>
                     </ul>
                 </td>
             </tr>
@@ -285,6 +337,120 @@ Regards,
         });
     }
 });
+
+function send_test_message(frm, recipient) {
+
+    frappe.prompt(
+        [{
+            fieldname: "message",
+            label: "Message",
+            fieldtype: "Small Text",
+            reqd: 1,
+            default: "Hello from WhatsBridge"
+        }],
+        function (values) {
+
+            frappe.call({
+                method: "whatsbridge.api.send_test_message",
+                freeze: true,
+                freeze_message: __("Sending WhatsApp Message..."),
+                args: {
+                    account: frm.doc.account,
+                    recipient: recipient,
+                    message: values.message
+                },
+                callback: function (r) {
+
+                    let result = r.message || {};
+
+                    if (result.ok) {
+                        frappe.show_alert({
+                            message: __("Message accepted (status: {0})", [result.status]),
+                            indicator: "green"
+                        });
+                    } else {
+                        frappe.msgprint({
+                            title: __("Message Not Sent"),
+                            message: frappe.utils.escape_html(result.error || __("Unknown error")),
+                            indicator: "red"
+                        });
+                    }
+                }
+            });
+
+        },
+        __("Send Test Message"),
+        __("Send")
+    );
+}
+
+function show_whatsapp_groups(frm, groups) {
+
+    if (!groups.length) {
+        frappe.msgprint(__("No WhatsApp groups found. They appear once the account has synced them."));
+        return;
+    }
+
+    const esc = value => frappe.utils.escape_html(String(value == null ? "" : value));
+
+    const rows = groups.map((group, index) => `
+        <tr data-gid="${esc(group.group_jid)}">
+            <td>${index + 1}</td>
+            <td><strong>${esc(group.subject || __("Unnamed Group"))}</strong></td>
+            <td>${esc(group.participants_count)}</td>
+            <td>${group.inbox_enabled ? __("Yes") : __("No")}</td>
+            <td><code>${esc(group.group_jid)}</code></td>
+            <td style="white-space:nowrap;">
+                <button class="btn btn-xs btn-default copy-gid">${__("Copy GID")}</button>
+                <button class="btn btn-xs btn-primary select-gid">${__("Select")}</button>
+            </td>
+        </tr>`).join("");
+
+    const dialog = new frappe.ui.Dialog({
+        title: __("WhatsApp Groups"),
+        size: "large",
+        fields: [{ fieldname: "groups_html", fieldtype: "HTML" }]
+    });
+
+    const $wrapper = dialog.fields_dict.groups_html.$wrapper;
+
+    $wrapper.html(`
+        <p class="text-muted">${__("Zender only sends to a group that is shown in its inbox and has received a message since.")}</p>
+        <input type="text" class="form-control group-search" style="margin-bottom:10px;" placeholder="${__("Search groups...")}">
+        <div style="max-height:500px; overflow:auto;">
+            <table class="table table-bordered table-hover">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>${__("Group Name")}</th>
+                        <th>${__("Members")}</th>
+                        <th>${__("In Inbox")}</th>
+                        <th>${__("GID")}</th>
+                        <th>${__("Action")}</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+        </div>`);
+
+    $wrapper.on("click", ".copy-gid", function () {
+        frappe.utils.copy_to_clipboard($(this).closest("tr").attr("data-gid"));
+    });
+
+    $wrapper.on("click", ".select-gid", function () {
+        frm.set_value("togroup", $(this).closest("tr").attr("data-gid"));
+        dialog.hide();
+    });
+
+    $wrapper.on("input", ".group-search", function () {
+        const search = $(this).val().toLowerCase();
+        $wrapper.find("tbody tr").each(function () {
+            $(this).toggle($(this).text().toLowerCase().includes(search));
+        });
+    });
+
+    dialog.show();
+}
 
 function navigate_to_tab(direction) {
     // Find the currently active tab

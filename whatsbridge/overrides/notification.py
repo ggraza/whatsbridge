@@ -2,13 +2,7 @@ import frappe
 from frappe import _
 #from frappe.email.doctype.notification.notification import Notification, get_context, json
 #from frappe.core.doctype.role.role import get_info_based_on_role, get_user_info
-import requests
-import json
-import io
-import base64
 from frappe.utils import now
-import time
-from frappe import enqueue
 from frappe.utils import now_datetime
 
 # to send Whatsapp Message and document using zender
@@ -21,6 +15,8 @@ from frappe.core.doctype.role.role import (
     get_user_info
 )
 from frappe.utils.jinja import validate_template
+
+from whatsbridge.zender import deliver, to_https
 
 
 class WhatsBridgeNotificationMixin:
@@ -118,155 +114,38 @@ class WhatsBridgeNotificationMixin:
 
     def send_whatsapp_without_pdf(self, doc, context):
 
-        settings = self.get_settings()
-
-        url = settings.message_url.rstrip("/") + "/api/send/whatsapp"
-
-        token = settings.token
-        account = settings.account
-
-        message = self.render_whatsapp_message(context)
-
-        recipients = self.get_receiver_list(doc, context)
-
-        for recipient in recipients:
-
-            payload = {
-                "secret": token,
-                "account": account,
-                "recipient": recipient,
-                "type": "text",
-                "message": message
-            }
-
-            try:
-
-                response = requests.post(
-                    url,
-                    data=payload,
-                    timeout=30
-                )
-
-                response_text = response.text
-                status = "Failed"
-
-                if response.status_code == 200:
-
-                    try:
-                        result = response.json()
-
-                        if result.get("status") == 200:
-                            status = "Sent"
-
-                    except Exception:
-                        pass
-
-                self.create_log(
-                    doc=doc,
-                    recipient=recipient,
-                    status=status,
-                    message_type="text",
-                    message=message,
-                    response=response_text,
-                    account=account
-                )
-
-            except Exception:
-
-                frappe.log_error(
-                    frappe.get_traceback(),
-                    "WhatsBridge Text Message Error"
-                )
-
-                self.create_log(
-                    doc=doc,
-                    recipient=recipient,
-                    status="Failed",
-                    message_type="text",
-                    message=message,
-                    response=frappe.get_traceback(),
-                    account=account
-                )
+        self.send_to_recipients(doc, context, "text")
 
     def send_whatsapp_with_pdf(self, doc, context):
 
+        document_url = to_https(self.create_pdf_file(doc))
+
+        self.send_to_recipients(doc, context, "document", document_url)
+
+    def send_to_recipients(self, doc, context, message_type, document_url=None):
+
         settings = self.get_settings()
-
-        url = settings.message_url.rstrip("/") + "/api/send/whatsapp"
-
-        token = settings.token
-        account = settings.account
-
         message = self.render_whatsapp_message(context)
 
-        document_url = self.create_pdf_file(doc)
+        log = {
+            "doc": doc,
+            "message_type": message_type,
+            "message": message,
+            "document_url": document_url,
+            "document_type": "pdf" if document_url else None,
+            "account": settings.account
+        }
 
-        recipients = self.get_receiver_list(doc, context)
+        for recipient in self.get_receiver_list(doc, context):
 
-        for recipient in recipients:
+            status, response = deliver(settings, recipient, message, document_url)
 
-            payload = {
-                "secret": token,
-                "account": account,
-                "recipient": recipient,
-                "type": "document",
-                "document_url": document_url,
-                "document_type": "pdf",
-                "message": message
-            }
-
-            try:
-
-                response = requests.post(
-                    url,
-                    data=payload,
-                    timeout=60
-                )
-
-                response_text = response.text
-                status = "Failed"
-
-                if response.status_code == 200:
-
-                    try:
-                        result = response.json()
-
-                        if result.get("status") == 200:
-                            status = "Sent"
-
-                    except Exception:
-                        pass
-
-                self.create_log(
-                    doc=doc,
-                    recipient=recipient,
-                    status=status,
-                    message_type="document",
-                    message=message,
-                    response=response_text,
-                    document_url=document_url,
-                    document_type="pdf",
-                    account=account
-                )
-
-            except Exception:
-
-                frappe.log_error(
-                    frappe.get_traceback(),
-                    "WhatsBridge PDF Message Error"
-                )
-
-                self.create_log(
-                    doc=doc,
-                    recipient=recipient,
-                    status="Failed",
-                    message_type="document",
-                    message=message,
-                    response=frappe.get_traceback(),
-                    document_url=document_url,
-                    document_type="pdf",
-                    account=account
-                )
+            self.create_log(
+                recipient=recipient,
+                status=status,
+                response=response,
+                **log
+            )
 
     def send(self, doc):
 
