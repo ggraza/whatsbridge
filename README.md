@@ -53,7 +53,7 @@ After updating the app and running `bench --site [your.site.name] migrate`:
 Also note:
 
 - The message log shows **Queued** once Zender accepts a message, then changes to **Sent** or **Failed** within about 5 minutes. **Refresh Status** checks at once. Both need `wa.read` on the API key.
-- PDF attachments are fetched by Zender, so the ERP site must be reachable over public HTTPS.
+- PDF attachments are uploaded to Zender, so it does not need to reach the ERP site. This uses the `wa.send` permission.
 - A recipient field can also hold a group (`...@g.us`) or channel (`...@newsletter`) ID.
 
 ---
