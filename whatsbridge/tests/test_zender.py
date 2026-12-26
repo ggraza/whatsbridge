@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import requests
 
-from whatsbridge.zender import ZenderClient, ZenderError, get_log_status, get_target, to_e164
+from whatsbridge.zender import ZenderClient, ZenderError, get_log_status, get_target, split_recipients, to_e164
 
 
 def make_response(status_code, body):
@@ -117,6 +117,23 @@ class TestRecipients(TestCase):
         for phone in ("03001234567", "3001234567", "abc", "", None):
             with self.subTest(phone=phone), self.assertRaises(ZenderError):
                 to_e164(phone)
+
+    def test_split_recipients(self):
+        for value, expected in (
+            ("03126955598 - 03214441022 - 03214008090", ["03126955598", "03214441022", "03214008090"]),
+            ("0306-7988825, +92 321 4441022", ["0306-7988825", "+92 321 4441022"]),
+            ("03126955598/03214441022", ["03126955598", "03214441022"]),
+            ("03126955598-03214441022", ["03126955598", "03214441022"]),
+            ("03126955598 03214441022", ["03126955598", "03214441022"]),
+            ("03126955598, 03126955598", ["03126955598"]),
+            ("0306-7988825", ["0306-7988825"]),
+            ("0306 - 7988825", ["0306 - 7988825"]),
+            ("+92-3001234567", ["+92-3001234567"]),
+            ("923014435688-1582285708@g.us", ["923014435688-1582285708@g.us"]),
+            ("03126955598 / 1234567", ["03126955598 / 1234567"]),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(split_recipients(value), expected)
 
     def test_groups_and_channels(self):
         self.assertEqual(get_target("120363000000000000@g.us"), {"group": "120363000000000000@g.us"})

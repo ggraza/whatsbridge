@@ -8,7 +8,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_days, now
 
-from whatsbridge.zender import ZenderClient, ZenderError, deliver, get_log_status
+from whatsbridge.zender import ZenderClient, ZenderError, deliver, get_log_status, split_recipients
 
 
 class WhatsBridgeMessageLog(Document):
@@ -20,7 +20,8 @@ def retry(name):
 	"""Send a failed message again and record the new result in the same log.
 
 	The account now selected in WhatsBridge Settings is used, since the one in
-	the log may no longer exist.
+	the log may no longer exist. If the recipient holds several numbers, this log
+	keeps the first and every other number gets a log of its own.
 	"""
 	# Locked, so that two clicks cannot both see Failed and send twice
 	log = frappe.get_doc("WhatsBridge Message Log", name, for_update=True)
@@ -35,12 +36,25 @@ def retry(name):
 	settings = frappe.get_single("WhatsBridge Settings")
 	document_url = log.document_url if log.message_type != "text" else None
 
-	log.status, log.response = deliver(settings, log.recipient, log.message, document_url)
-	log.account = settings.account
-	log.sent_on = now()
+	first, *others = split_recipients(log.recipient)
+
+	send_log(log, settings, first, document_url)
 	log.save()
 
+	for recipient in others:
+		other = frappe.copy_doc(log)
+		send_log(other, settings, recipient, document_url)
+		other.insert(ignore_permissions=True)
+		frappe.msgprint(_("{0}: {1} ({2})").format(recipient, _(other.status), other.name))
+
 	return log.status
+
+
+def send_log(log, settings, recipient, document_url):
+	log.recipient = log.title = recipient
+	log.status, log.response = deliver(settings, recipient, log.message, document_url)
+	log.account = settings.account
+	log.sent_on = now()
 
 
 @frappe.whitelist()

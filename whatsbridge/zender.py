@@ -4,7 +4,10 @@
 """Client for the Zender 5 REST API (``/api/v1``)."""
 
 import json
+import mimetypes
+import os
 import re
+from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
 import frappe
@@ -100,6 +103,14 @@ class ZenderClient:
             get_target(recipient, self.default_country_code), message_type, content
         )
 
+    def upload_media(self, filename, content):
+        """Upload a file and return the media_path to send it with."""
+        mime_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        result = self._request(
+            "POST", "/whatsapp/media", files={"file": (filename, content, mime_type)}
+        )
+        return result["media_path"]
+
     def get_message(self, message_id):
         """Return a sent message with its current status. Needs wa.read."""
         return self._request("GET", f"/messages/{int(message_id)}")["data"]
@@ -167,9 +178,13 @@ def deliver(settings, recipient, message, document_url=None):
         client = ZenderClient.from_settings(settings)
 
         if document_url:
-            result = client.send(
-                recipient, "media", media_url=to_https(document_url), body=message or None
-            )
+            # Uploaded when possible, so that Zender need not reach this site
+            file = get_local_file(document_url)
+            if file:
+                media = {"media_path": client.upload_media(*file)}
+            else:
+                media = {"media_url": to_https(document_url)}
+            result = client.send(recipient, "media", body=message or None, **media)
         else:
             result = client.send(recipient, "text", body=message)
 
@@ -182,6 +197,21 @@ def deliver(settings, recipient, message, document_url=None):
         traceback = frappe.get_traceback()
         frappe.log_error(traceback, "WhatsBridge Message Error")
         return "Failed", traceback
+
+
+def get_local_file(document_url):
+    """Return the name and content of a file stored on this site, or None."""
+    file_url = unquote(urlsplit(document_url).path)
+    name = frappe.db.get_value("File", {"file_url": file_url})
+    if not name:
+        return None
+
+    path = frappe.get_doc("File", name).get_full_path()
+    if not os.path.isfile(path):
+        return None
+
+    with open(path, "rb") as f:
+        return os.path.basename(file_url), f.read()
 
 
 def to_https(url):
@@ -236,6 +266,37 @@ def get_target(recipient, default_country_code=None):
         return {"channel": recipient}
 
     return {"to": to_e164(recipient, default_country_code)}
+
+
+def split_recipients(recipient):
+    """Split a field holding several phone numbers, such as
+    "03126955598 - 03214441022", into one entry per number.
+
+    The value is returned whole unless every part is long enough to be a full
+    number, so that shorthand like "03001234567 / 68" is refused, not guessed.
+    """
+    recipient = str(recipient or "").strip()
+
+    # Up to 15 digits is a single number, and group IDs contain a hyphen
+    if "@" in recipient or count_digits(recipient) <= 15:
+        return [recipient]
+
+    parts = []
+    for part in re.split(r"[,;/|&\n]+|\s+-+\s+", recipient):
+        if count_digits(part) > 15:
+            parts += re.split(r"[\s\-]+", part.strip())
+        else:
+            parts.append(part)
+
+    parts = list(dict.fromkeys(part.strip() for part in parts if part.strip()))
+
+    if all(count_digits(part) >= 10 for part in parts):
+        return parts
+    return [recipient]
+
+
+def count_digits(value):
+    return len(re.sub(r"\D", "", value))
 
 
 def to_e164(phone, default_country_code=None):

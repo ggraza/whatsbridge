@@ -53,7 +53,7 @@ After updating the app and running `bench --site [your.site.name] migrate`:
 Also note:
 
 - The message log shows **Queued** once Zender accepts a message, then changes to **Sent** or **Failed** within about 5 minutes. **Refresh Status** checks at once. Both need `wa.read` on the API key.
-- PDF attachments are fetched by Zender, so the ERP site must be reachable over public HTTPS.
+- PDF attachments are uploaded to Zender, so it does not need to reach the ERP site. This uses the `wa.send` permission.
 - A recipient field can also hold a group (`...@g.us`) or channel (`...@newsletter`) ID.
 
 ---
@@ -155,6 +155,12 @@ Zender only sends to a group when all of these are true:
 4. Someone has posted in the group from WhatsApp since, which creates its conversation in Zender.
 
 Otherwise the message fails with `The chosen account must belong to this group and the workspace must have its group conversation`.
+
+---
+
+# Several Numbers in One Field
+
+If a phone field holds several numbers, such as `03126955598 - 03214441022`, each number gets its own message and log. Separate them with a comma, slash, semicolon, space or hyphen, and write every number in full.
 
 ---
 
