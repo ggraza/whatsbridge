@@ -268,6 +268,37 @@ def get_target(recipient, default_country_code=None):
     return {"to": to_e164(recipient, default_country_code)}
 
 
+def split_recipients(recipient):
+    """Split a field holding several phone numbers, such as
+    "03126955598 - 03214441022", into one entry per number.
+
+    The value is returned whole unless every part is long enough to be a full
+    number, so that shorthand like "03001234567 / 68" is refused, not guessed.
+    """
+    recipient = str(recipient or "").strip()
+
+    # Up to 15 digits is a single number, and group IDs contain a hyphen
+    if "@" in recipient or count_digits(recipient) <= 15:
+        return [recipient]
+
+    parts = []
+    for part in re.split(r"[,;/|&\n]+|\s+-+\s+", recipient):
+        if count_digits(part) > 15:
+            parts += re.split(r"[\s\-]+", part.strip())
+        else:
+            parts.append(part)
+
+    parts = list(dict.fromkeys(part.strip() for part in parts if part.strip()))
+
+    if all(count_digits(part) >= 10 for part in parts):
+        return parts
+    return [recipient]
+
+
+def count_digits(value):
+    return len(re.sub(r"\D", "", value))
+
+
 def to_e164(phone, default_country_code=None):
     """Convert a stored phone number to E.164, which the API requires.
 

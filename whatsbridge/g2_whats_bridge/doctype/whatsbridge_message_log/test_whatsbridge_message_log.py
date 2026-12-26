@@ -114,6 +114,25 @@ class TestWhatsBridgeMessageLog(FrappeTestCase):
 		log.reload()
 		self.assertIn("No group conversation. (HTTP 422)", log.response)
 
+	def test_retry_several_numbers(self):
+		log = self.make_log(
+			recipient="+923126955598 - +923214441022 - +923214008090", message="Three numbers"
+		)
+		self.assertEqual(retry(log.name), "Queued")
+		self.assertEqual(
+			[call.kwargs["json"]["to"] for call in self.request.call_args_list],
+			["+923126955598", "+923214441022", "+923214008090"],
+		)
+		logs = frappe.get_all(
+			"WhatsBridge Message Log",
+			filters={"message": "Three numbers"},
+			fields=["recipient", "title", "status"],
+		)
+		self.assertEqual(
+			{(d.recipient, d.title, d.status) for d in logs},
+			{(n, n, "Queued") for n in ("+923126955598", "+923214441022", "+923214008090")},
+		)
+
 	def test_retry_needs_permission(self):
 		log = self.make_log()
 		frappe.set_user("Guest")

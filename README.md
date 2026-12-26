@@ -158,6 +158,12 @@ Otherwise the message fails with `The chosen account must belong to this group a
 
 ---
 
+# Several Numbers in One Field
+
+If a phone field holds several numbers, such as `03126955598 - 03214441022`, each number gets its own message and log. Separate them with a comma, slash, semicolon, space or hyphen, and write every number in full.
+
+---
+
 # Retrying Failed Messages
 
 Open a **WhatsBridge Message Log** with status **Failed** and click **Retry**. The same text or document is sent again from the account selected in **WhatsBridge Settings**, and the log is updated with the new result.

@@ -16,7 +16,7 @@ from frappe.core.doctype.role.role import (
 )
 from frappe.utils.jinja import validate_template
 
-from whatsbridge.zender import deliver, to_https
+from whatsbridge.zender import deliver, split_recipients, to_https
 
 
 class WhatsBridgeNotificationMixin:
@@ -136,7 +136,14 @@ class WhatsBridgeNotificationMixin:
             "account": settings.account
         }
 
-        for recipient in self.get_receiver_list(doc, context):
+        # A field may hold several numbers; each gets its own message and log
+        recipients = dict.fromkeys(
+            number
+            for receiver in self.get_receiver_list(doc, context)
+            for number in split_recipients(receiver)
+        )
+
+        for recipient in recipients:
 
             status, response = deliver(settings, recipient, message, document_url)
 
